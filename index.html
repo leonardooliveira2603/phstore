@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>PH Store</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<style>
+:root{color-scheme:light dark;--f:#fff;--t:#14161a;--l:#d6d9de;--a:#1d46c4}
+@media(prefers-color-scheme:dark){:root{--f:#121418;--t:#f1f2f4;--l:#363a42;--a:#88a4ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--f);color:var(--t);font:16px system-ui,sans-serif;padding:env(safe-area-inset-top) 16px calc(90px + env(safe-area-inset-bottom))}
+h1{font-size:30px;letter-spacing:-.03em}h2{font-size:18px;margin-top:24px}
+input,select,button{font:inherit;width:100%;padding:12px;margin:4px 0;border:1px solid var(--l);border-radius:8px;background:var(--f);color:var(--t)}
+button{font-weight:600}.p{background:var(--a);color:var(--f);border-color:var(--a)}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;gap:4px;background:var(--f);border-top:1px solid var(--l);padding:6px 8px env(safe-area-inset-bottom)}
+nav .on{border-color:var(--a);color:var(--a)}
+.i{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--l);padding:10px 0}
+.i button{width:auto}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+small{opacity:.7}canvas{max-width:100%;border:1px solid var(--l)}
+</style></head><body>
+<h1>PH Store</h1><main id="m"></main><nav id="n" hidden></nav>
+<script>
+// CONFIGURE AQUI
+const URL_API='https://script.google.com/macros/s/AKfycbyAb3nvEU7m8Wboqn-QJDAIxHDdg0ExOvs9zDpOmQmRiXCSJB1qx6JdRyQlTb5B2DaJ/exec';
+const TELEFONE='(91) 98596-2863', INSTAGRAM='@ph_storex_';
+
+const $=s=>document.querySelector(s), m=$('#m');
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
+const rs=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+const num=s=>{s=String(s).trim();return Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s)||0};
+const nome=p=>[p.modelo,p.marca,p.cor,p.tamanho].filter(String).join(' ');
+const CAT={Camisa:['P','M','G','GG'],Calça:['40','42','44'],'Sandália':['38','40','42'],Perfume:['50 ml','100 ml'],'Relógio':['Único']};
+let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[],lote,idVenda,cam,aba='Vender';
+
+async function api(acao,extra){
+  const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({...user,acao,...extra})});
+  const d=await r.json(); if(!d.ok)throw Error(d.erro);
+  prod=d.produtos;vendas=d.vendas;
+}
+async function tentar(b,f){b.disabled=true;try{await f()}catch(e){alert(e.message==='Failed to fetch'||e.message==='Load failed'?'Sem conexão. Tente de novo.':e.message)}b.disabled=false}
+
+function login(){
+  $('#n').hidden=true;
+  m.innerHTML=`<select id="us"><option>PH Store</option><option>admin</option></select><input id="pin" type="password" inputmode="numeric" placeholder="PIN de 6 números"><button class="p" id="e">Entrar</button>`;
+  $('#e').onclick=e=>tentar(e.target,async()=>{user={usuario:$('#us').value,pin:$('#pin').value};await api('dados');localStorage.setItem('u',JSON.stringify(user));ir('Vender')});
+}
+async function parar(){if(cam){const c=cam;cam=null;try{await c.stop();c.clear()}catch{}}}
+async function bipar(cb){
+  await parar();
+  cam=new Html5Qrcode('cam');
+  try{await cam.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:130}},async c=>{if(!cam)return;await parar();cb(c)})}
+  catch{cam=null;alert('Permita o uso da câmera.')}
+}
+async function ir(a){
+  await parar();aba=a;const n=$('#n');n.hidden=false;
+  n.innerHTML=['Vender','Entrada','Estoque','Relatório'].map(x=>`<button class="${x==a?'on':''}">${x}</button>`).join('');
+  n.querySelectorAll('button').forEach(b=>b.onclick=()=>ir(b.textContent));
+  ({Vender:vender,Entrada:entrada,Estoque:estoque,'Relatório':relatorio})[a]();
+}
+
+function vender(){
+  m.innerHTML=`<button id="bip">Bipar produto</button><div id="cam"></div><input id="q" placeholder="Buscar: aramis azul"><div id="res"></div><h2>Venda</h2><div id="car"></div>
+<input id="desc" inputmode="decimal" placeholder="Desconto em R$"><select id="pg"><option>Pix</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option></select><h2 id="tot"></h2><button class="p" id="ok">Finalizar venda</button>`;
+  const total=()=>cart.reduce((s,i)=>s+i.qtd*i.preco,0);
+  const soma=()=>$('#tot').textContent='Total '+rs(Math.max(0,total()-num($('#desc').value)));
+  const carro=()=>{$('#car').innerHTML=cart.map((i,k)=>`<div class="i"><span>${i.qtd}× ${esc(i.nome)}<br><small>${rs(i.preco)}</small></span><button data-k="${k}">Tirar</button></div>`).join('');
+    $('#car').querySelectorAll('button').forEach(b=>b.onclick=()=>{cart.splice(b.dataset.k,1);idVenda=0;carro()});soma()};
+  const add=p=>{const i=cart.find(x=>x.id===p.id);if((i?i.qtd:0)>=p.qtd)return alert('Sem estoque.');i?i.qtd++:cart.push({id:p.id,nome:nome(p),preco:Number(p.preco),qtd:1});idVenda=0;carro()};
+  const busca=()=>{const t=$('#q').value.toLowerCase().split(' ').filter(Boolean);
+    const l=t.length?prod.filter(p=>p.qtd>0&&t.every(w=>(p.categoria+' '+nome(p)).toLowerCase().includes(w))).slice(0,15):[];
+    $('#res').innerHTML=l.map(p=>`<div class="i"><span>${esc(nome(p))}<br><small>${rs(p.preco)}, ${p.qtd} em estoque</small></span><button data-id="${esc(p.id)}">Adicionar</button></div>`).join('');
+    $('#res').querySelectorAll('button').forEach(b=>b.onclick=()=>add(prod.find(p=>p.id===b.dataset.id)))};
+  $('#q').oninput=busca;$('#desc').oninput=()=>{idVenda=0;soma()};
+  $('#bip').onclick=()=>bipar(c=>{const p=prod.find(p=>String(p.codigo)===c);p?add(p):alert('Código não cadastrado.')});
+  $('#ok').onclick=e=>{if(!cart.length)return;const desconto=Math.min(num($('#desc').value),total()),pagamento=$('#pg').value;
+    idVenda=idVenda||'V'+Date.now();
+    tentar(e.target,async()=>{await api('venda',{venda:idVenda,itens:cart,desconto,pagamento});const c={id:idVenda,itens:cart,desconto,pagamento,total:total()-desconto};cart=[];idVenda=0;await cupom(c)})};
+  carro();
+}
+
+async function cupom(v){
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=700;c.height=430+v.itens.length*70;
+  x.fillStyle='#fff';x.fillRect(0,0,700,c.height);x.fillStyle='#000';x.textAlign='center';
+  const logo=new Image();logo.src='logo.png';let y=70;
+  try{await logo.decode();const h=110,w=Math.min(500,h*logo.width/logo.height);x.drawImage(logo,350-w/2,15,w,h);y=165}
+  catch{x.font='bold 52px sans-serif';x.fillText('PH Store',350,y);y=125}
+  const t=(s,f=26)=>{x.font=f+'px sans-serif';x.fillText(s,350,y,660);y+=f+12};
+  t(TELEFONE+'   '+INSTAGRAM);t(new Date().toLocaleString('pt-BR'),22);y+=20;
+  v.itens.forEach(i=>{t(i.qtd+'× '+i.nome);t(rs(i.qtd*i.preco),24)});
+  y+=15;if(v.desconto)t('Desconto: '+rs(v.desconto));t('Total: '+rs(v.total),40);t('Pagamento: '+v.pagamento);t('Não é documento fiscal',20);
+  const blob=await new Promise(r=>c.toBlob(r)),arq=new File([blob],v.id+'.png',{type:'image/png'});
+  m.innerHTML='<h2>Venda registrada</h2><button class="p" id="sh">Compartilhar cupom</button><button id="nv">Nova venda</button>';m.append(c);
+  $('#sh').onclick=()=>navigator.share?navigator.share({files:[arq]}).catch(()=>{}):alert('Toque e segure a imagem para salvar.');
+  $('#nv').onclick=()=>ir('Vender');
+}
+
+function entrada(){
+  m.innerHTML=`<select id="cat">${Object.keys(CAT).map(c=>`<option>${c}</option>`).join('')}</select>
+<input id="modelo" placeholder="Modelo (ex.: Camisa polo)"><input id="marca" placeholder="Marca (ex.: Zara)"><input id="cor" placeholder="Cor (relógio: cor da pulseira)">
+<h2>Quantidade por tamanho</h2><div class="g" id="tam"></div>
+<input id="custo" inputmode="decimal" placeholder="Custo por unidade"><input id="preco" inputmode="decimal" placeholder="Preço de venda"><input id="forn" placeholder="Fornecedor">
+<input id="cod" placeholder="Código de barras (opcional, 1 tamanho)"><button id="bip">Bipar código</button><div id="cam"></div><button class="p" id="ok">Dar entrada</button>`;
+  const tams=()=>$('#tam').innerHTML=CAT[$('#cat').value].map(t=>`<label><small>${t}</small><input inputmode="numeric" data-t="${t}"></label>`).join('');
+  $('#cat').onchange=tams;tams();
+  $('#bip').onclick=()=>bipar(c=>{$('#cod').value=c;const p=prod.find(p=>String(p.codigo)===c);if(!p)return;
+    $('#cat').value=p.categoria;tams();for(const [i,k] of [['modelo','modelo'],['marca','marca'],['cor','cor'],['custo','custo'],['preco','preco'],['forn','fornecedor']])$('#'+i).value=String(p[k]).replace('.',i=='custo'||i=='preco'?',':'.');
+    alert('Produto encontrado. Informe a quantidade no tamanho '+p.tamanho+'.')});
+  $('#ok').onclick=e=>{const base={categoria:$('#cat').value,modelo:$('#modelo').value.trim(),marca:$('#marca').value.trim(),cor:$('#cor').value.trim(),custo:num($('#custo').value),preco:num($('#preco').value),fornecedor:$('#forn').value.trim(),codigo:$('#cod').value.trim()};
+    const itens=[...document.querySelectorAll('[data-t]')].map(i=>({...base,tamanho:i.dataset.t,qtd:Math.floor(num(i.value))})).filter(i=>i.qtd>0);
+    if(!base.modelo||!base.preco||!itens.length)return alert('Preencha modelo, preço e quantidade.');
+    if(base.codigo&&itens.length>1)return alert('Cada código vale para um tamanho só.');
+    lote=lote||'P'+Date.now();
+    tentar(e.target,async()=>{await api('entrada',{lote,itens});lote=0;alert('Entrada registrada.');ir('Entrada')})};
+}
+
+function estoque(){
+  m.innerHTML='<button id="at">Atualizar</button>'+prod.map(p=>`<div class="i"><span>${esc(nome(p))}<br><small>${rs(p.preco)}</small></span><b>${p.qtd}</b></div>`).join('')||'';
+  $('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');ir(aba)});
+}
+
+function relatorio(){
+  const iso=d=>d.toLocaleDateString('sv'),h=new Date();
+  m.innerHTML=`<label>De<input type="date" id="de" value="${iso(new Date(h.getFullYear(),h.getMonth(),1))}"></label><label>Até<input type="date" id="ate" value="${iso(h)}"></label><button id="at">Atualizar</button><div id="r"></div>`;
+  const calc=()=>{const l=vendas.filter(v=>{const d=iso(new Date(v.data));return d>=$('#de').value&&d<=$('#ate').value});
+    let fat=0,custo=0;const por={},pg={};
+    l.forEach(v=>{const r=v.qtd*v.preco-v.desconto,c=v.qtd*v.custo;fat+=r;custo+=c;pg[v.pagamento]=(pg[v.pagamento]||0)+r;
+      const p=por[v.produtoId]||(por[v.produtoId]={id:v.produtoId,n:v.produto,q:0,r:0,c:0});p.q+=v.qtd;p.r+=r;p.c+=c});
+    const a=Object.values(por);a.forEach(p=>{p.m=p.r?(p.r-p.c)/p.r*100:0;const e=Number(prod.find(x=>x.id===p.id)?.qtd||0);p.g=p.q/(p.q+e)*100});
+    const top=(t,k,f)=>`<h2>${t}</h2>`+[...a].sort((x,y)=>y[k]-x[k]).slice(0,5).map(p=>`<div class="i"><span>${esc(p.n)}</span><b>${f(p[k])}</b></div>`).join('');
+    const pc=v=>v.toFixed(0)+'%';
+    $('#r').innerHTML=`<h2>Faturamento ${rs(fat)}</h2><p>Lucro bruto ${rs(fat-custo)}<br>Margem ${pc(fat?(fat-custo)/fat*100:0)}</p>`+Object.entries(pg).map(([k,v])=>`<div class="i"><span>${esc(k)}</span><b>${rs(v)}</b></div>`).join('')+top('Mais vendidos','q',v=>v+' un.')+top('Maior margem','m',pc)+top('Saem mais rápido (vendido sobre o disponível)','g',pc)};
+  $('#de').onchange=$('#ate').onchange=calc;$('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');calc()});calc();
+}
+
+user?api('dados').then(()=>ir('Vender')).catch(login):login();
+</script></body></html>
