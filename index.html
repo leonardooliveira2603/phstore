@@ -4,7 +4,7 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>PH Store</title>
 <link rel="apple-touch-icon" href="logo.png">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/barcode-detector@3.2.4/dist/iife/ponyfill.js"></script>
 <style>
 :root{color-scheme:light dark;--f:#fff;--t:#14161a;--l:#d6d9de;--a:#1d46c4}
 @media(prefers-color-scheme:dark){:root{--f:#121418;--t:#f1f2f4;--l:#363a42;--a:#88a4ff}}
@@ -45,12 +45,25 @@ function login(){
   m.innerHTML=`<select id="us"><option>PH Store</option><option>admin</option></select><input id="pin" type="password" inputmode="numeric" placeholder="PIN de 6 números"><button class="p" id="e">Entrar</button>`;
   $('#e').onclick=e=>tentar(e.target,async()=>{user={usuario:$('#us').value,pin:$('#pin').value};await api('dados');localStorage.setItem('u',JSON.stringify(user));ir('Vender')});
 }
-async function parar(){if(cam){const c=cam;cam=null;try{await c.stop();c.clear()}catch{}}}
+async function parar(){if(cam){cam.getTracks().forEach(t=>t.stop());cam=null}const c=$('#cam');if(c)c.innerHTML=''}
 async function bipar(cb){
   await parar();
-  cam=new Html5Qrcode('cam');
-  try{await cam.start({facingMode:'environment'},{fps:10,qrbox:{width:250,height:130}},async c=>{if(!cam)return;await parar();cb(c)})}
-  catch{cam=null;alert('Permita o uso da câmera.')}
+  let s;
+  try{s=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'environment'},width:{ideal:1920},height:{ideal:1080}}})}
+  catch{return alert('Não consegui abrir a câmera. Verifique a permissão.')}
+  await parar();cam=s;
+  const v=document.createElement('video');v.muted=true;v.playsInline=true;v.style.width='100%';v.srcObject=s;
+  const x=document.createElement('button');x.textContent='Fechar câmera';x.onclick=parar;
+  $('#cam').append(v,x);
+  try{
+    await v.play();
+    const d=new BarcodeDetectionAPI.BarcodeDetector({formats:['ean_13','ean_8','upc_a','upc_e','code_128','code_39','itf']});
+    while(cam===s){
+      const r=v.readyState>1?await d.detect(v):[];
+      if(r.length&&cam===s){await parar();return cb(r[0].rawValue)}
+      await new Promise(f=>setTimeout(f,150));
+    }
+  }catch(e){if(cam===s){await parar();alert('O leitor não carregou. Verifique a internet. '+e.message)}}
 }
 async function ir(a){
   await parar();aba=a;const n=$('#n');n.hidden=false;
