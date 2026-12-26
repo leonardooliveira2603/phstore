@@ -19,7 +19,7 @@ nav .on{border-color:var(--a);color:var(--a)}
 .i button{width:auto}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 small{opacity:.7}canvas{max-width:100%;border:1px solid var(--l)}
 </style></head><body>
-<h1>PH Store</h1><main id="m"></main><nav id="n" hidden></nav>
+<header style="display:flex;justify-content:space-between;align-items:center"><h1>PH Store</h1><button style="width:auto" onclick="sair()">Sair</button></header><main id="m"></main><nav id="n" hidden></nav>
 <script>
 // CONFIGURE AQUI
 const URL_API='https://script.google.com/macros/s/AKfycbyAb3nvEU7m8Wboqn-QJDAIxHDdg0ExOvs9zDpOmQmRiXCSJB1qx6JdRyQlTb5B2DaJ/exec';
@@ -28,7 +28,7 @@ const TELEFONE='(91) 98596-2863', INSTAGRAM='@ph_storex_';
 const $=s=>document.querySelector(s), m=$('#m');
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const rs=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
-const num=s=>{s=String(s).trim();return Number(s.includes(',')?s.replace(/\./g,'').replace(',','.'):s)||0};
+const num=s=>{s=String(s).trim();return Number(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,'').replace(',','.'):s)||0};
 const nome=p=>[p.modelo,p.marca,p.cor,p.tamanho].filter(String).join(' ');
 const CAT={Camisa:['P','M','G','GG'],Calça:['40','42','44'],'Sandália':['38','40','42'],Perfume:['50 ml','100 ml'],'Relógio':['Único']};
 let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[],lote,idVenda,cam,aba='Vender';
@@ -36,7 +36,7 @@ let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[]
 async function api(acao,extra){
   const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({...user,acao,...extra})});
   const d=await r.json(); if(!d.ok)throw Error(d.erro);
-  prod=d.produtos;vendas=d.vendas;
+  prod=d.produtos;vendas=d.vendas;localStorage.setItem('d',JSON.stringify(d));
 }
 async function tentar(b,f){b.disabled=true;try{await f()}catch(e){alert(e.message==='Failed to fetch'||e.message==='Load failed'?'Sem conexão. Tente de novo.':e.message)}b.disabled=false}
 
@@ -67,9 +67,9 @@ async function bipar(cb){
 }
 async function ir(a){
   await parar();aba=a;const n=$('#n');n.hidden=false;
-  n.innerHTML=['Vender','Entrada','Estoque','Relatório'].map(x=>`<button class="${x==a?'on':''}">${x}</button>`).join('');
+  n.innerHTML=['Vender','Vendas','Entrada','Estoque','Relatório'].map(x=>`<button class="${x==a?'on':''}">${x}</button>`).join('');
   n.querySelectorAll('button').forEach(b=>b.onclick=()=>ir(b.textContent));
-  ({Vender:vender,Entrada:entrada,Estoque:estoque,'Relatório':relatorio})[a]();
+  ({Vender:vender,Vendas:historico,Entrada:entrada,Estoque:estoque,'Relatório':relatorio})[a]();
 }
 
 function vender(){
@@ -81,25 +81,26 @@ function vender(){
     $('#car').querySelectorAll('button').forEach(b=>b.onclick=()=>{cart.splice(b.dataset.k,1);idVenda=0;carro()});soma()};
   const add=p=>{const i=cart.find(x=>x.id===p.id);if((i?i.qtd:0)>=p.qtd)return alert('Sem estoque.');i?i.qtd++:cart.push({id:p.id,nome:nome(p),preco:Number(p.preco),qtd:1});idVenda=0;carro()};
   const busca=()=>{const t=$('#q').value.toLowerCase().split(' ').filter(Boolean);
-    const l=t.length?prod.filter(p=>p.qtd>0&&t.every(w=>(p.categoria+' '+nome(p)).toLowerCase().includes(w))).slice(0,15):[];
-    $('#res').innerHTML=l.map(p=>`<div class="i"><span>${esc(nome(p))}<br><small>${rs(p.preco)}, ${p.qtd} em estoque</small></span><button data-id="${esc(p.id)}">Adicionar</button></div>`).join('');
+    const l=t.length?prod.filter(p=>p.qtd>0&&t.every(w=>(p.categoria+' '+nome(p)).toLowerCase().includes(w))).slice(0,40):[];
+    const g={};l.forEach(p=>{const k=[p.modelo,p.marca,p.cor].filter(String).join(' ');(g[k]=g[k]||[]).push(p)});
+    $('#res').innerHTML=Object.entries(g).map(([k,x])=>`<p><b>${esc(k)}</b></p><div class="g">${x.map(p=>`<button data-id="${esc(p.id)}">${esc(p.tamanho)}<br><small>${rs(p.preco)} (${p.qtd})</small></button>`).join('')}</div>`).join('');
     $('#res').querySelectorAll('button').forEach(b=>b.onclick=()=>add(prod.find(p=>p.id===b.dataset.id)))};
   $('#q').oninput=busca;$('#desc').oninput=()=>{idVenda=0;soma()};
   $('#bip').onclick=()=>bipar(c=>{const p=prod.find(p=>String(p.codigo)===c);p?add(p):alert('Código não cadastrado.')});
-  $('#ok').onclick=e=>{if(!cart.length)return;const desconto=Math.min(num($('#desc').value),total()),pagamento=$('#pg').value;
+  $('#ok').onclick=e=>{if(!cart.length)return;const desconto=Math.max(0,Math.min(num($('#desc').value),total())),pagamento=$('#pg').value;
     idVenda=idVenda||'V'+Date.now();
     tentar(e.target,async()=>{await api('venda',{venda:idVenda,itens:cart,desconto,pagamento});const c={id:idVenda,itens:cart,desconto,pagamento,total:total()-desconto};cart=[];idVenda=0;await cupom(c)})};
   carro();
 }
 
 async function cupom(v){
-  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=700;c.height=430+v.itens.length*70;
+  const c=document.createElement('canvas'),x=c.getContext('2d');c.width=700;c.height=470+v.itens.length*76;
   x.fillStyle='#fff';x.fillRect(0,0,700,c.height);x.fillStyle='#000';x.textAlign='center';
   const logo=new Image();logo.src='logo.png';let y=70;
   try{await logo.decode();const h=110,w=Math.min(500,h*logo.width/logo.height);x.drawImage(logo,350-w/2,15,w,h);y=165}
   catch{x.font='bold 52px sans-serif';x.fillText('PH Store',350,y);y=125}
   const t=(s,f=26)=>{x.font=f+'px sans-serif';x.fillText(s,350,y,660);y+=f+12};
-  t(TELEFONE+'   '+INSTAGRAM);t(new Date().toLocaleString('pt-BR'),22);y+=20;
+  t(TELEFONE+'   '+INSTAGRAM);t(new Date(v.data||Date.now()).toLocaleString('pt-BR'),22);y+=20;
   v.itens.forEach(i=>{t(i.qtd+'× '+i.nome);t(rs(i.qtd*i.preco),24)});
   y+=15;if(v.desconto)t('Desconto: '+rs(v.desconto));t('Total: '+rs(v.total),40);t('Pagamento: '+v.pagamento);t('Não é documento fiscal',20);
   const blob=await new Promise(r=>c.toBlob(r)),arq=new File([blob],v.id+'.png',{type:'image/png'});
@@ -128,8 +129,26 @@ function entrada(){
 }
 
 function estoque(){
-  m.innerHTML='<button id="at">Atualizar</button>'+prod.map(p=>`<div class="i"><span>${esc(nome(p))}<br><small>${rs(p.preco)}</small></span><b>${p.qtd}</b></div>`).join('')||'';
+  m.innerHTML='<button id="at">Atualizar</button><input id="f" placeholder="Buscar no estoque"><p><small>Toque em um produto para corrigir. Em vermelho: 2 ou menos.</small></p><div id="le"></div>';
+  const lista=()=>{const t=$('#f').value.toLowerCase();
+    $('#le').innerHTML=prod.filter(p=>nome(p).toLowerCase().includes(t)).sort((a,b)=>a.qtd-b.qtd).map(p=>`<div class="i" data-id="${esc(p.id)}"><span>${esc(nome(p))}<br><small>${rs(p.preco)}</small></span><b${p.qtd<=2?' style="color:#d33"':''}>${p.qtd}</b></div>`).join('')||'<p>Nenhum produto.</p>';
+    $('#le').querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>editar(prod.find(p=>p.id===e.dataset.id)))};
+  $('#f').oninput=lista;lista();
   $('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');ir(aba)});
+}
+function editar(p){
+  const br=v=>String(v).replace('.',',');
+  m.innerHTML=`<h2>${esc(nome(p))}</h2><label>Quantidade<input id="eq" inputmode="numeric" value="${p.qtd}"></label><label>Custo<input id="ec" inputmode="decimal" value="${br(p.custo)}"></label><label>Preço<input id="ep" inputmode="decimal" value="${br(p.preco)}"></label><button class="p" id="sv">Salvar</button><button id="vt">Voltar</button>`;
+  $('#vt').onclick=()=>ir('Estoque');
+  $('#sv').onclick=e=>tentar(e.target,async()=>{await api('editar',{id:p.id,qtd:Math.floor(num($('#eq').value)),custo:num($('#ec').value),preco:num($('#ep').value)});cart=[];ir('Estoque')});
+}
+function historico(){
+  const g={};vendas.forEach(v=>(g[v.venda]=g[v.venda]||[]).push(v));
+  const l=Object.entries(g).reverse().slice(0,30);
+  m.innerHTML=l.map(([id,x])=>`<div class="i"><span>${new Date(x[0].data).toLocaleString('pt-BR')}<br><small>${x.map(i=>i.qtd+'× '+esc(i.produto)).join(', ')}<br>${rs(x.reduce((s,i)=>s+i.qtd*i.preco-i.desconto,0))}, ${esc(x[0].pagamento)}</small></span><span><button data-c="${esc(id)}">Cupom</button><button data-x="${esc(id)}">Cancelar</button></span></div>`).join('')||'<p>Nenhuma venda ainda.</p>';
+  m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{const x=g[b.dataset.c],desconto=x.reduce((s,i)=>s+Number(i.desconto),0);
+    cupom({id:b.dataset.c,data:x[0].data,itens:x.map(i=>({qtd:i.qtd,nome:i.produto,preco:i.preco})),desconto,pagamento:x[0].pagamento,total:x.reduce((s,i)=>s+i.qtd*i.preco,0)-desconto})});
+  m.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>{if(confirm('Cancelar esta venda e devolver os itens ao estoque?'))tentar(b,async()=>{await api('cancelar',{venda:b.dataset.x});ir('Vendas')})});
 }
 
 function relatorio(){
@@ -146,5 +165,8 @@ function relatorio(){
   $('#de').onchange=$('#ate').onchange=calc;$('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');calc()});calc();
 }
 
-user?api('dados').then(()=>ir('Vender')).catch(login):login();
+function sair(){if(!confirm('Sair do app?'))return;localStorage.clear();user=null;cart=[];parar();login()}
+if(user){try{const d=JSON.parse(localStorage.getItem('d'));if(d){prod=d.produtos;vendas=d.vendas;ir('Vender')}}catch{}
+  api('dados').then(()=>{if($('#n').hidden)ir(aba)}).catch(e=>{if(/PIN/.test(e.message))login();else if(!prod.length){m.innerHTML='<p>Sem conexão.</p><button onclick="location.reload()">Tentar de novo</button>'}})}
+else login();
 </script></body></html>
