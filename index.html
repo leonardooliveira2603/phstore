@@ -31,11 +31,13 @@ const rs=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'
 const num=s=>{s=String(s).trim();return Number(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,'').replace(',','.'):s)||0};
 const nome=p=>[p.modelo,p.marca,p.cor,p.tamanho].filter(String).join(' ');
 const CAT={Camisa:['P','M','G','GG'],Calça:['40','42','44'],'Sandália':['38','40','42'],Perfume:['50 ml','100 ml'],'Relógio':['Único']};
-let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[],lote,idVenda,cam,aba='Vender';
+let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[],lote,ultima,idVenda,cam,aba='Vender';
 
 async function api(acao,extra){
+  const quem=user;
   const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({...user,acao,...extra})});
   const d=await r.json(); if(!d.ok)throw Error(d.erro);
+  if(quem!==user)throw Error('Sessão encerrada.');
   prod=d.produtos;vendas=d.vendas;localStorage.setItem('d',JSON.stringify(d));
 }
 async function tentar(b,f){b.disabled=true;try{await f()}catch(e){alert(e.message==='Failed to fetch'||e.message==='Load failed'?'Sem conexão. Tente de novo.':e.message)}b.disabled=false}
@@ -124,7 +126,8 @@ function entrada(){
     const itens=[...document.querySelectorAll('[data-t]')].map(i=>({...base,tamanho:i.dataset.t,qtd:Math.floor(num(i.value))})).filter(i=>i.qtd>0);
     if(!base.modelo||!base.preco||!itens.length)return alert('Preencha modelo, preço e quantidade.');
     if(base.codigo&&itens.length>1)return alert('Cada código vale para um tamanho só.');
-    lote=lote||'P'+Date.now();
+    if(!/\d/.test($('#custo').value))return alert('Informe o custo por unidade.');
+    const chave=JSON.stringify(itens);if(!lote||chave!==ultima){lote='P'+Date.now();ultima=chave}
     tentar(e.target,async()=>{await api('entrada',{lote,itens});lote=0;alert('Entrada registrada.');ir('Entrada')})};
 }
 
@@ -140,7 +143,7 @@ function editar(p){
   const br=v=>String(v).replace('.',',');
   m.innerHTML=`<h2>${esc(nome(p))}</h2><label>Quantidade<input id="eq" inputmode="numeric" value="${p.qtd}"></label><label>Custo<input id="ec" inputmode="decimal" value="${br(p.custo)}"></label><label>Preço<input id="ep" inputmode="decimal" value="${br(p.preco)}"></label><button class="p" id="sv">Salvar</button><button id="vt">Voltar</button>`;
   $('#vt').onclick=()=>ir('Estoque');
-  $('#sv').onclick=e=>tentar(e.target,async()=>{await api('editar',{id:p.id,qtd:Math.floor(num($('#eq').value)),custo:num($('#ec').value),preco:num($('#ep').value)});cart=[];ir('Estoque')});
+  $('#sv').onclick=e=>['#eq','#ec','#ep'].some(i=>!/^\s*\d[\d.,]*\s*$/.test($(i).value))?alert('Preencha os três campos só com números.'):tentar(e.target,async()=>{await api('editar',{id:p.id,antes:{qtd:p.qtd,custo:p.custo,preco:p.preco},qtd:Math.floor(num($('#eq').value)),custo:num($('#ec').value),preco:num($('#ep').value)});cart=[];ir('Estoque')});
 }
 function historico(){
   const g={};vendas.forEach(v=>(g[v.venda]=g[v.venda]||[]).push(v));
@@ -165,8 +168,10 @@ function relatorio(){
   $('#de').onchange=$('#ate').onchange=calc;$('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');calc()});calc();
 }
 
+const conferir=()=>{if(user&&!localStorage.getItem('u')){user=null;cart=[];parar();login()}};
+addEventListener('storage',conferir);addEventListener('pageshow',conferir);document.addEventListener('visibilitychange',conferir);
 function sair(){if(!confirm('Sair do app?'))return;localStorage.clear();user=null;cart=[];parar();login()}
 if(user){try{const d=JSON.parse(localStorage.getItem('d'));if(d){prod=d.produtos;vendas=d.vendas;ir('Vender')}}catch{}
-  api('dados').then(()=>{if($('#n').hidden)ir(aba)}).catch(e=>{if(/PIN/.test(e.message))login();else if(!prod.length){m.innerHTML='<p>Sem conexão.</p><button onclick="location.reload()">Tentar de novo</button>'}})}
+  api('dados').then(()=>{if($('#n').hidden)ir(aba)}).catch(e=>{if(!user)return;if(/PIN/.test(e.message))login();else if(!prod.length){m.innerHTML='<p>Sem conexão.</p><button onclick="location.reload()">Tentar de novo</button>'}})}
 else login();
 </script></body></html>
