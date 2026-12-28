@@ -18,8 +18,9 @@ nav .on{border-color:var(--a);color:var(--a)}
 .i{display:flex;justify-content:space-between;gap:8px;align-items:center;border-bottom:1px solid var(--l);padding:10px 0}
 .i button{width:auto}.g{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 small{opacity:.7}canvas{max-width:100%;border:1px solid var(--l)}
+nav[hidden]{display:none}#av{background:#8a5a00;color:#fff;padding:10px;border-radius:8px}
 </style></head><body>
-<header style="display:flex;justify-content:space-between;align-items:center"><h1>PH Store</h1><button style="width:auto" onclick="sair()">Sair</button></header><main id="m"></main><nav id="n" hidden></nav>
+<header style="display:flex;justify-content:space-between;align-items:center"><h1>PH Store</h1><button style="width:auto" onclick="sair()">Sair</button></header><p id="av" hidden></p><main id="m"></main><nav id="n" hidden></nav>
 <script>
 // CONFIGURE AQUI
 const URL_API='https://script.google.com/macros/s/AKfycbyAb3nvEU7m8Wboqn-QJDAIxHDdg0ExOvs9zDpOmQmRiXCSJB1qx6JdRyQlTb5B2DaJ/exec';
@@ -30,20 +31,26 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt()+';');
 const rs=v=>Number(v||0).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 const num=s=>{s=String(s).trim();return Number(s.includes(',')||/^\d{1,3}(\.\d{3})+$/.test(s)?s.replace(/\./g,'').replace(',','.'):s)||0};
 const nome=p=>[p.modelo,p.marca,p.cor,p.tamanho].filter(String).join(' ');
-const CAT={Camisa:['P','M','G','GG'],Calça:['40','42','44'],'Sandália':['38','40','42'],Perfume:['50 ml','100 ml'],'Relógio':['Único']};
+const CAT={Camisa:['P','M','G','GG'],Calça:['40','42','44'],'Sandália':['38','40','42','44'],Perfume:['50 ml','100 ml'],'Relógio':['Único'],Bolsa:['Único'],Carteira:['Único'],'Óculos':['Único'],Smartwatch:['Único'],Fone:['Bluetooth','Com fio'],Carregador:['Tipo C','Lightning'],Powerbank:['10.000 mAh','20.000 mAh']};
+let extras=[],desc='',pg='Pix';
+const semAc=s=>String(s).normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+const cats=()=>{const c={...CAT};extras.forEach(e=>c[e.nome]=[...new Set([...(c[e.nome]||[]).filter(v=>v!=='Único'),...String(e.variacoes).split(',')])]);return c};
+const valorDesc=t=>{const v=desc.includes('%')?t*num(desc.replace('%',''))/100:num(desc);return Math.max(0,Math.min(v,t))};
+function aviso(){const q=+localStorage.getItem('q');$('#av').hidden=false;$('#av').textContent='Sem conexão. Dados de '+(q?new Date(q).toLocaleString('pt-BR'):'antes')+'.'}
 let user=JSON.parse(localStorage.getItem('u')||'null'),prod=[],vendas=[],cart=[],lote,ultima,idVenda,cam,aba='Vender';
 
 async function api(acao,extra){
   const quem=user;
-  const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({...user,acao,...extra})});
-  const d=await r.json(); if(!d.ok)throw Error(d.erro);
+  let d;try{const r=await fetch(URL_API,{method:'POST',body:JSON.stringify({...user,acao,...extra})});d=await r.json()}catch(e){if(user&&prod.length)aviso();throw e} if(!d.ok)throw Error(d.erro);
   if(quem!==user)throw Error('Sessão encerrada.');
-  prod=d.produtos;vendas=d.vendas;localStorage.setItem('d',JSON.stringify(d));
+  prod=d.produtos;vendas=d.vendas;extras=d.categorias||[];$('#av').hidden=true;
+  if(user){user.token=d.token;try{if(localStorage.getItem('u'))localStorage.setItem('u',JSON.stringify(user));
+    const min=Date.now()-90*864e5;localStorage.setItem('d',JSON.stringify({produtos:prod,categorias:extras,vendas:vendas.filter(v=>v.data>min)}));localStorage.setItem('q',Date.now())}catch{localStorage.removeItem('d')}}
 }
 async function tentar(b,f){b.disabled=true;try{await f()}catch(e){alert(e.message==='Failed to fetch'||e.message==='Load failed'?'Sem conexão. Tente de novo.':e.message)}b.disabled=false}
 
 function login(){
-  $('#n').hidden=true;
+  cart=[];prod=[];vendas=[];extras=[];desc='';pg='Pix';$('#av').hidden=true;$('#n').hidden=true;$('#n').innerHTML='';
   m.innerHTML=`<select id="us"><option>PH Store</option><option>admin</option></select><input id="pin" type="password" inputmode="numeric" placeholder="PIN de 6 números"><button class="p" id="e">Entrar</button>`;
   $('#e').onclick=e=>tentar(e.target,async()=>{user={usuario:$('#us').value,pin:$('#pin').value};await api('dados');localStorage.setItem('u',JSON.stringify(user));ir('Vender')});
 }
@@ -68,30 +75,30 @@ async function bipar(cb){
   }catch(e){if(cam===s){await parar();alert('O leitor não carregou. Verifique a internet. '+e.message)}}
 }
 async function ir(a){
-  await parar();aba=a;const n=$('#n');n.hidden=false;
-  n.innerHTML=['Vender','Vendas','Entrada','Estoque','Relatório'].map(x=>`<button class="${x==a?'on':''}">${x}</button>`).join('');
+  await parar();if(!user)return login();if(a==='Relatório'&&user.usuario!=='admin')a='Vender';aba=a;const n=$('#n');n.hidden=false;
+  n.innerHTML=['Vender','Vendas','Entrada','Estoque','Relatório'].filter(x=>x!=='Relatório'||user.usuario==='admin').map(x=>`<button class="${x==a?'on':''}">${x}</button>`).join('');
   n.querySelectorAll('button').forEach(b=>b.onclick=()=>ir(b.textContent));
   ({Vender:vender,Vendas:historico,Entrada:entrada,Estoque:estoque,'Relatório':relatorio})[a]();
 }
 
 function vender(){
   m.innerHTML=`<button id="bip">Bipar produto</button><div id="cam"></div><input id="q" placeholder="Buscar: aramis azul"><div id="res"></div><h2>Venda</h2><div id="car"></div>
-<input id="desc" inputmode="decimal" placeholder="Desconto em R$"><select id="pg"><option>Pix</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option></select><h2 id="tot"></h2><button class="p" id="ok">Finalizar venda</button>`;
+<input id="desc" placeholder="Desconto: 10 ou 10%"><select id="pg"><option>Pix</option><option>Dinheiro</option><option>Débito</option><option>Crédito</option></select><h2 id="tot"></h2><button class="p" id="ok">Finalizar venda</button>`;
   const total=()=>cart.reduce((s,i)=>s+i.qtd*i.preco,0);
-  const soma=()=>$('#tot').textContent='Total '+rs(Math.max(0,total()-num($('#desc').value)));
+  const soma=()=>$('#tot').textContent='Total '+rs(total()-valorDesc(total()));
   const carro=()=>{$('#car').innerHTML=cart.map((i,k)=>`<div class="i"><span>${i.qtd}× ${esc(i.nome)}<br><small>${rs(i.preco)}</small></span><button data-k="${k}">Tirar</button></div>`).join('');
     $('#car').querySelectorAll('button').forEach(b=>b.onclick=()=>{cart.splice(b.dataset.k,1);idVenda=0;carro()});soma()};
   const add=p=>{const i=cart.find(x=>x.id===p.id);if((i?i.qtd:0)>=p.qtd)return alert('Sem estoque.');i?i.qtd++:cart.push({id:p.id,nome:nome(p),preco:Number(p.preco),qtd:1});idVenda=0;carro()};
-  const busca=()=>{const t=$('#q').value.toLowerCase().split(' ').filter(Boolean);
-    const l=t.length?prod.filter(p=>p.qtd>0&&t.every(w=>(p.categoria+' '+nome(p)).toLowerCase().includes(w))).slice(0,40):[];
+  const busca=()=>{const t=semAc($('#q').value).split(' ').filter(Boolean);
+    const l=t.length?prod.filter(p=>p.qtd>0&&t.every(w=>semAc(p.categoria+' '+nome(p)).includes(w))).slice(0,40):[];
     const g={};l.forEach(p=>{const k=[p.modelo,p.marca,p.cor].filter(String).join(' ');(g[k]=g[k]||[]).push(p)});
     $('#res').innerHTML=Object.entries(g).map(([k,x])=>`<p><b>${esc(k)}</b></p><div class="g">${x.map(p=>`<button data-id="${esc(p.id)}">${esc(p.tamanho)}<br><small>${rs(p.preco)} (${p.qtd})</small></button>`).join('')}</div>`).join('');
     $('#res').querySelectorAll('button').forEach(b=>b.onclick=()=>add(prod.find(p=>p.id===b.dataset.id)))};
-  $('#q').oninput=busca;$('#desc').oninput=()=>{idVenda=0;soma()};
+  $('#q').oninput=busca;$('#desc').value=desc;$('#pg').value=pg;$('#desc').oninput=()=>{desc=$('#desc').value;idVenda=0;soma()};$('#pg').onchange=()=>{pg=$('#pg').value;idVenda=0};
   $('#bip').onclick=()=>bipar(c=>{const p=prod.find(p=>String(p.codigo)===c);p?add(p):alert('Código não cadastrado.')});
-  $('#ok').onclick=e=>{if(!cart.length)return;const desconto=Math.max(0,Math.min(num($('#desc').value),total())),pagamento=$('#pg').value;
+  $('#ok').onclick=e=>{if(!cart.length)return;const desconto=valorDesc(total()),pagamento=pg;
     idVenda=idVenda||'V'+Date.now();
-    tentar(e.target,async()=>{await api('venda',{venda:idVenda,itens:cart,desconto,pagamento});const c={id:idVenda,itens:cart,desconto,pagamento,total:total()-desconto};cart=[];idVenda=0;await cupom(c)})};
+    tentar(e.target,async()=>{await api('venda',{venda:idVenda,itens:cart,desconto,pagamento});const c={id:idVenda,itens:cart,desconto,pagamento,total:total()-desconto};cart=[];idVenda=0;desc='';pg='Pix';await cupom(c)})};
   carro();
 }
 
@@ -112,13 +119,18 @@ async function cupom(v){
 }
 
 function entrada(){
-  m.innerHTML=`<select id="cat">${Object.keys(CAT).map(c=>`<option>${c}</option>`).join('')}</select>
+  m.innerHTML=`<select id="cat">${Object.keys(cats()).map(c=>`<option>${esc(c)}</option>`).join('')}</select><button id="nc">+ Nova categoria ou variação</button>
+<div id="fc" hidden><input id="cn" placeholder="Categoria (ex.: Boné)"><input id="cv" placeholder="Variações separadas por vírgula"><button id="cs">Salvar categoria</button></div>
 <input id="modelo" placeholder="Modelo (ex.: Camisa polo)"><input id="marca" placeholder="Marca (ex.: Zara)"><input id="cor" placeholder="Cor (relógio: cor da pulseira)">
-<h2>Quantidade por tamanho</h2><div class="g" id="tam"></div>
+<h2>Quantidade por variação</h2><div class="g" id="tam"></div>
 <input id="custo" inputmode="decimal" placeholder="Custo por unidade"><input id="preco" inputmode="decimal" placeholder="Preço de venda"><input id="forn" placeholder="Fornecedor">
 <input id="cod" placeholder="Código de barras (opcional, 1 tamanho)"><button id="bip">Bipar código</button><div id="cam"></div><button class="p" id="ok">Dar entrada</button>`;
-  const tams=()=>$('#tam').innerHTML=CAT[$('#cat').value].map(t=>`<label><small>${t}</small><input inputmode="numeric" data-t="${t}"></label>`).join('');
+  const tams=()=>$('#tam').innerHTML=cats()[$('#cat').value].map(t=>`<label><small>${esc(t)}</small><input inputmode="numeric" data-t="${esc(t)}"></label>`).join('');
   $('#cat').onchange=tams;tams();
+  $('#nc').onclick=()=>$('#fc').hidden=!$('#fc').hidden;
+  $('#cs').onclick=e=>{let n=$('#cn').value.trim();if(!n)return alert('Informe o nome da categoria.');n=Object.keys(cats()).find(c=>semAc(c)===semAc(n))||n;
+    const v=$('#cv').value.split(',').map(x=>x.trim()).filter(Boolean);
+    tentar(e.target,async()=>{await api('categoria',{nome:n,variacoes:v.length?v:['Único']});await ir('Entrada');$('#cat').value=n;$('#cat').onchange()})};
   $('#bip').onclick=()=>bipar(c=>{$('#cod').value=c;const p=prod.find(p=>String(p.codigo)===c);if(!p)return;
     $('#cat').value=p.categoria;tams();for(const [i,k] of [['modelo','modelo'],['marca','marca'],['cor','cor'],['custo','custo'],['preco','preco'],['forn','fornecedor']])$('#'+i).value=String(p[k]).replace('.',i=='custo'||i=='preco'?',':'.');
     alert('Produto encontrado. Informe a quantidade no tamanho '+p.tamanho+'.')});
@@ -133,15 +145,16 @@ function entrada(){
 
 function estoque(){
   m.innerHTML='<button id="at">Atualizar</button><input id="f" placeholder="Buscar no estoque"><p><small>Toque em um produto para corrigir. Em vermelho: 2 ou menos.</small></p><div id="le"></div>';
-  const lista=()=>{const t=$('#f').value.toLowerCase();
-    $('#le').innerHTML=prod.filter(p=>nome(p).toLowerCase().includes(t)).sort((a,b)=>a.qtd-b.qtd).map(p=>`<div class="i" data-id="${esc(p.id)}"><span>${esc(nome(p))}<br><small>${rs(p.preco)}</small></span><b${p.qtd<=2?' style="color:#d33"':''}>${p.qtd}</b></div>`).join('')||'<p>Nenhum produto.</p>';
+  const lista=()=>{const t=semAc($('#f').value);
+    $('#le').innerHTML=prod.filter(p=>semAc(p.categoria+' '+nome(p)).includes(t)).sort((a,b)=>a.qtd-b.qtd).map(p=>`<div class="i" data-id="${esc(p.id)}"><span>${esc(nome(p))}<br><small>${rs(p.preco)}</small></span><b${p.qtd<=2?' style="color:#d33"':''}>${p.qtd}</b></div>`).join('')||'<p>Nenhum produto.</p>';
     $('#le').querySelectorAll('[data-id]').forEach(e=>e.onclick=()=>editar(prod.find(p=>p.id===e.dataset.id)))};
   $('#f').oninput=lista;lista();
   $('#at').onclick=e=>tentar(e.target,async()=>{await api('dados');ir(aba)});
 }
 function editar(p){
   const br=v=>String(v).replace('.',',');
-  m.innerHTML=`<h2>${esc(nome(p))}</h2><label>Quantidade<input id="eq" inputmode="numeric" value="${p.qtd}"></label><label>Custo<input id="ec" inputmode="decimal" value="${br(p.custo)}"></label><label>Preço<input id="ep" inputmode="decimal" value="${br(p.preco)}"></label><button class="p" id="sv">Salvar</button><button id="vt">Voltar</button>`;
+  m.innerHTML=`<h2>${esc(nome(p))}</h2><label>Quantidade<input id="eq" inputmode="numeric" value="${p.qtd}"></label><label>Custo<input id="ec" inputmode="decimal" value="${br(p.custo)}"></label><label>Preço<input id="ep" inputmode="decimal" value="${br(p.preco)}"></label><button class="p" id="sv">Salvar</button><button id="vt">Voltar</button><button id="ex" style="color:#d33">Excluir produto</button>`;
+  $('#ex').onclick=e=>{if(confirm('Excluir '+nome(p)+'? As vendas já feitas continuam.'))tentar(e.target,async()=>{await api('excluir',{id:p.id});cart=cart.filter(i=>i.id!==p.id);ir('Estoque')})};
   $('#vt').onclick=()=>ir('Estoque');
   $('#sv').onclick=e=>['#eq','#ec','#ep'].some(i=>!/^\s*\d[\d.,]*\s*$/.test($(i).value))?alert('Preencha os três campos só com números.'):tentar(e.target,async()=>{await api('editar',{id:p.id,antes:{qtd:p.qtd,custo:p.custo,preco:p.preco},qtd:Math.floor(num($('#eq').value)),custo:num($('#ec').value),preco:num($('#ep').value)});cart=[];ir('Estoque')});
 }
@@ -161,7 +174,7 @@ function relatorio(){
     let fat=0,custo=0;const por={},pg={};
     l.forEach(v=>{const r=v.qtd*v.preco-v.desconto,c=v.qtd*v.custo;fat+=r;custo+=c;pg[v.pagamento]=(pg[v.pagamento]||0)+r;
       const p=por[v.produtoId]||(por[v.produtoId]={id:v.produtoId,n:v.produto,q:0,r:0,c:0});p.q+=v.qtd;p.r+=r;p.c+=c});
-    const a=Object.values(por);a.forEach(p=>{p.m=p.r?(p.r-p.c)/p.r*100:0;const e=Number(prod.find(x=>x.id===p.id)?.qtd||0);p.g=p.q/(p.q+e)*100});
+    const a=Object.values(por);a.forEach(p=>{p.m=p.r?(p.r-p.c)/p.r*100:0;const e=Number(prod.find(x=>x.id===p.id)?.qtd||0);p.g=prod.some(x=>x.id===p.id)?p.q/(p.q+e)*100:0});
     const top=(t,k,f)=>`<h2>${t}</h2>`+[...a].sort((x,y)=>y[k]-x[k]).slice(0,5).map(p=>`<div class="i"><span>${esc(p.n)}</span><b>${f(p[k])}</b></div>`).join('');
     const pc=v=>v.toFixed(0)+'%';
     $('#r').innerHTML=`<h2>Faturamento ${rs(fat)}</h2><p>Lucro bruto ${rs(fat-custo)}<br>Margem ${pc(fat?(fat-custo)/fat*100:0)}</p>`+Object.entries(pg).map(([k,v])=>`<div class="i"><span>${esc(k)}</span><b>${rs(v)}</b></div>`).join('')+top('Mais vendidos','q',v=>v+' un.')+top('Maior margem','m',pc)+top('Saem mais rápido (vendido sobre o disponível)','g',pc)};
@@ -170,8 +183,8 @@ function relatorio(){
 
 const conferir=()=>{if(user&&!localStorage.getItem('u')){user=null;cart=[];parar();login()}};
 addEventListener('storage',conferir);addEventListener('pageshow',conferir);document.addEventListener('visibilitychange',conferir);
-function sair(){if(!confirm('Sair do app?'))return;localStorage.clear();user=null;cart=[];parar();login()}
-if(user){try{const d=JSON.parse(localStorage.getItem('d'));if(d){prod=d.produtos;vendas=d.vendas;ir('Vender')}}catch{}
+function sair(){if(!confirm('Sair do app?'))return;localStorage.clear();user=null;parar();login()}
+if(user){try{const d=JSON.parse(localStorage.getItem('d'));if(d){prod=d.produtos;vendas=d.vendas;extras=d.categorias||[];ir('Vender')}}catch{}
   api('dados').then(()=>{if($('#n').hidden)ir(aba)}).catch(e=>{if(!user)return;if(/PIN/.test(e.message))login();else if(!prod.length){m.innerHTML='<p>Sem conexão.</p><button onclick="location.reload()">Tentar de novo</button>'}})}
 else login();
 </script></body></html>
