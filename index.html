@@ -106,7 +106,7 @@ async function cupom(v){
   const c=document.createElement('canvas'),x=c.getContext('2d');c.width=700;c.height=470+v.itens.length*76;
   x.fillStyle='#fff';x.fillRect(0,0,700,c.height);x.fillStyle='#000';x.textAlign='center';
   const logo=new Image();logo.src='logo.png';let y=70;
-  try{await logo.decode();const h=110,w=Math.min(500,h*logo.width/logo.height);x.drawImage(logo,350-w/2,15,w,h);y=165}
+  try{if(location.protocol==='file:')throw 0;await logo.decode();const h=110,w=Math.min(500,h*logo.width/logo.height);x.drawImage(logo,350-w/2,15,w,h);y=165}
   catch{x.font='bold 52px sans-serif';x.fillText('PH Store',350,y);y=125}
   const t=(s,f=26)=>{x.font=f+'px sans-serif';x.fillText(s,350,y,660);y+=f+12};
   t(TELEFONE+'   '+INSTAGRAM);t(new Date(v.data||Date.now()).toLocaleString('pt-BR'),22);y+=20;
